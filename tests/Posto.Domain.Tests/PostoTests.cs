@@ -60,9 +60,19 @@ public class PostoTests
 
         var result = posto.AtualizarCadastro("NOME NOVO", "IPIRANGA", EnderecoValido());
 
-        Assert.True(result.IsSuccess);
+        Assert.True(result.Value);
         Assert.Equal("NOME NOVO", posto.RazaoSocial);
         Assert.Equal("IPIRANGA", posto.Bandeira);
+    }
+
+    [Fact]
+    public void AtualizarCadastro_ComOsMesmosDados_InformaQueNadaMudou()
+    {
+        var posto = PostoEntity.Criar(CnpjValido, "POSTO", "VIBRA", EnderecoValido()).Value;
+
+        var result = posto.AtualizarCadastro(" POSTO ", "VIBRA", EnderecoValido());
+
+        Assert.False(result.Value);
     }
 }
 

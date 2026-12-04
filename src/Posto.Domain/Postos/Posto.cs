@@ -59,19 +59,28 @@ public sealed class Posto : Entity<Guid>
         return Result.Success(new Posto(Guid.CreateVersion7(), cnpj, razaoSocial.Trim(), Opcional(bandeira), endereco));
     }
 
-    public Result AtualizarCadastro(string? razaoSocial, string? bandeira, Endereco endereco)
+    /// <summary>
+    /// Atualiza os dados cadastrais vindos da fonte. Retorna <c>true</c> se algo mudou.
+    /// </summary>
+    public Result<bool> AtualizarCadastro(string? razaoSocial, string? bandeira, Endereco endereco)
     {
         ArgumentNullException.ThrowIfNull(endereco);
 
         if (string.IsNullOrWhiteSpace(razaoSocial))
         {
-            return Result.Failure(PostoErrors.RazaoSocialVazia);
+            return Result.Failure<bool>(PostoErrors.RazaoSocialVazia);
         }
 
-        RazaoSocial = razaoSocial.Trim();
-        Bandeira = Opcional(bandeira);
+        var novaRazaoSocial = razaoSocial.Trim();
+        var novaBandeira = Opcional(bandeira);
+        var alterou = Endereco != endereco // Endereco é record: compara pelo valor dos campos.
+            || RazaoSocial != novaRazaoSocial
+            || Bandeira != novaBandeira;
+
+        RazaoSocial = novaRazaoSocial;
+        Bandeira = novaBandeira;
         Endereco = endereco;
-        return Result.Success();
+        return Result.Success(alterou);
     }
 
     public Result DefinirLocalizacao(double latitude, double longitude)

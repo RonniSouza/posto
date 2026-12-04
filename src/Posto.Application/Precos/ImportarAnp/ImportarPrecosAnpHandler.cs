@@ -108,7 +108,8 @@ public sealed class ImportarPrecosAnpHandler(
         {
             if (postoPorCnpj.TryGetValue(cnpj, out var posto))
             {
-                if (posto.AtualizarCadastro(registro.RazaoSocial, registro.Bandeira, registro.Endereco).IsSuccess)
+                var atualizacao = posto.AtualizarCadastro(registro.RazaoSocial, registro.Bandeira, registro.Endereco);
+                if (atualizacao.IsSuccess && atualizacao.Value)
                 {
                     atualizados++;
                 }
