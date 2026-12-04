@@ -33,34 +33,62 @@ public sealed partial class ImportacaoAnpWorker(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (_options.AplicarMigrations)
+        if (_options.AplicarMigrations && !await AplicarMigrationsAsync(stoppingToken))
         {
-            await AplicarMigrationsAsync(stoppingToken);
+            // Sem banco não há o que fazer: encerra com erro em vez de ficar rodando "vazio".
+            Encerrar(sucesso: false);
+            return;
         }
 
         using var timer = new PeriodicTimer(_options.Intervalo);
         do
         {
-            await ImportarAsync(stoppingToken);
+            var sucesso = await ImportarAsync(stoppingToken);
 
             if (_options.ExecutarUmaVez)
             {
-                lifetime.StopApplication();
+                Encerrar(sucesso);
                 return;
             }
+
+            // No modo agendado, uma falha não derruba o processo: tenta de novo no próximo ciclo.
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));
     }
 
-    private async Task AplicarMigrationsAsync(CancellationToken cancellationToken)
+    /// <summary>
+    /// Para o host definindo o código de saída. Sem isso o processo sempre termina com 0,
+    /// e quem o chama (script, agendador, CI) não percebe que a importação falhou.
+    /// </summary>
+    private void Encerrar(bool sucesso)
+    {
+        if (!sucesso)
+        {
+            Environment.ExitCode = 1;
+        }
+
+        lifetime.StopApplication();
+    }
+
+    private async Task<bool> AplicarMigrationsAsync(CancellationToken cancellationToken)
     {
         await using var scope = scopeFactory.CreateAsyncScope();
         var context = scope.ServiceProvider.GetRequiredService<PostoDbContext>();
-        await context.Database.MigrateAsync(cancellationToken);
-        LogMigrationsAplicadas();
+
+        try
+        {
+            await context.Database.MigrateAsync(cancellationToken);
+            LogMigrationsAplicadas();
+            return true;
+        }
+        catch (Exception ex) when (EhFalhaDeInfraestrutura(ex, cancellationToken))
+        {
+            LogMigrationsFalharam(ex);
+            return false;
+        }
     }
 
-    private async Task ImportarAsync(CancellationToken cancellationToken)
+    private async Task<bool> ImportarAsync(CancellationToken cancellationToken)
     {
         // Um escopo por execução: DbContext e repositórios novos a cada importação.
         await using var scope = scopeFactory.CreateAsyncScope();
@@ -73,7 +101,7 @@ public sealed partial class ImportacaoAnpWorker(
             if (result.IsFailure)
             {
                 LogImportacaoFalhou(result.Error.Code, result.Error.Message);
-                return;
+                return false;
             }
 
             var r = result.Value;
@@ -82,16 +110,44 @@ public sealed partial class ImportacaoAnpWorker(
             {
                 LogRegistroInvalido(erro);
             }
+
+            return true;
         }
-        catch (Exception ex) when (ex is HttpRequestException or IOException or System.Data.Common.DbException or DbUpdateException or TaskCanceledException && !cancellationToken.IsCancellationRequested)
+        catch (Exception ex) when (EhFalhaDeInfraestrutura(ex, cancellationToken))
         {
-            // Falha de infraestrutura (rede, arquivo, banco): registra e tenta de novo no próximo ciclo.
             LogErroInesperado(ex);
+            return false;
         }
+    }
+
+    /// <summary>
+    /// Falha de rede, arquivo ou banco. Percorre as InnerExceptions porque o EF Core embrulha
+    /// a NpgsqlException (uma DbException) numa InvalidOperationException quando não consegue conectar.
+    /// Cancelamento pedido pelo host não conta: é desligamento normal, não erro.
+    /// </summary>
+    private static bool EhFalhaDeInfraestrutura(Exception ex, CancellationToken cancellationToken)
+    {
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return false;
+        }
+
+        for (Exception? atual = ex; atual is not null; atual = atual.InnerException)
+        {
+            if (atual is HttpRequestException or IOException or System.Data.Common.DbException or DbUpdateException or TimeoutException or TaskCanceledException)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Migrations aplicadas")]
     private partial void LogMigrationsAplicadas();
+
+    [LoggerMessage(Level = LogLevel.Critical, Message = "Não foi possível aplicar as migrations; verifique se o banco está no ar")]
+    private partial void LogMigrationsFalharam(Exception ex);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Importação da ANP não realizada: {Codigo} - {Mensagem}")]
     private partial void LogImportacaoFalhou(string codigo, string mensagem);
@@ -104,6 +160,6 @@ public sealed partial class ImportacaoAnpWorker(
     [LoggerMessage(Level = LogLevel.Warning, Message = "Linha da ANP ignorada: {Detalhe}")]
     private partial void LogRegistroInvalido(string detalhe);
 
-    [LoggerMessage(Level = LogLevel.Error, Message = "Erro ao importar preços da ANP; nova tentativa no próximo ciclo")]
+    [LoggerMessage(Level = LogLevel.Error, Message = "Erro de infraestrutura ao importar preços da ANP")]
     private partial void LogErroInesperado(Exception ex);
 }
