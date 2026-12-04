@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Posto.Application.Postos.Geocodificar;
 using Posto.Application.Precos.ImportarAnp;
 using Posto.Infrastructure.Persistence;
 
@@ -21,6 +22,9 @@ public sealed class ImportacaoOptions
 
     /// <summary>Aplica as migrations pendentes ao iniciar. Ok para ambiente local; em produção seria um passo do deploy.</summary>
     public bool AplicarMigrations { get; init; } = true;
+
+    /// <summary>Espera antes de mandar de novo ao geocodificador um endereço que ele não encontrou.</summary>
+    public TimeSpan RetentarGeocodificacaoApos { get; init; } = TimeSpan.FromDays(30);
 }
 
 public sealed partial class ImportacaoAnpWorker(
@@ -43,7 +47,10 @@ public sealed partial class ImportacaoAnpWorker(
         using var timer = new PeriodicTimer(_options.Intervalo);
         do
         {
-            var sucesso = await ImportarAsync(stoppingToken);
+            // Geocodifica mesmo se a importação falhar: os postos já gravados continuam precisando de coordenadas.
+            var importou = await ImportarAsync(stoppingToken);
+            var geocodificou = await GeocodificarAsync(stoppingToken);
+            var sucesso = importou && geocodificou;
 
             if (_options.ExecutarUmaVez)
             {
@@ -120,6 +127,31 @@ public sealed partial class ImportacaoAnpWorker(
         }
     }
 
+    private async Task<bool> GeocodificarAsync(CancellationToken cancellationToken)
+    {
+        await using var scope = scopeFactory.CreateAsyncScope();
+        var handler = scope.ServiceProvider.GetRequiredService<GeocodificarPostosHandler>();
+
+        try
+        {
+            var result = await handler.HandleAsync(new GeocodificarPostosCommand(_options.RetentarGeocodificacaoApos), cancellationToken);
+            var r = result.Value;
+            LogGeocodificacaoConcluida(r.CorrecoesAplicadas, r.EnderecosConsultados, r.LocalizadosPeloNumero, r.LocalizadosPelaRua, r.NaoEncontrados);
+            foreach (var ignorada in r.CorrecoesIgnoradas)
+            {
+                LogCorrecaoIgnorada(ignorada);
+            }
+
+            return true;
+        }
+        catch (Exception ex) when (EhFalhaDeInfraestrutura(ex, cancellationToken) || ex is System.Text.Json.JsonException)
+        {
+            // JsonException: arquivo de correções malformado ou resposta inesperada do Nominatim.
+            LogErroGeocodificacao(ex);
+            return false;
+        }
+    }
+
     /// <summary>
     /// Falha de rede, arquivo ou banco. Percorre as InnerExceptions porque o EF Core embrulha
     /// a NpgsqlException (uma DbException) numa InvalidOperationException quando não consegue conectar.
@@ -159,6 +191,17 @@ public sealed partial class ImportacaoAnpWorker(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Linha da ANP ignorada: {Detalhe}")]
     private partial void LogRegistroInvalido(string detalhe);
+
+    [LoggerMessage(
+        Level = LogLevel.Information,
+        Message = "Geocodificação concluída: {Correcoes} correções manuais aplicadas; {Consultados} endereços consultados: {PeloNumero} pelo número, {PelaRua} só pela rua, {NaoEncontrados} não encontrados")]
+    private partial void LogGeocodificacaoConcluida(int correcoes, int consultados, int peloNumero, int pelaRua, int naoEncontrados);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Correção de localização ignorada: {Detalhe}")]
+    private partial void LogCorrecaoIgnorada(string detalhe);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Erro ao geocodificar postos")]
+    private partial void LogErroGeocodificacao(Exception ex);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Erro de infraestrutura ao importar preços da ANP")]
     private partial void LogErroInesperado(Exception ex);

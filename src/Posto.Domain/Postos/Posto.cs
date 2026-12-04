@@ -46,6 +46,15 @@ public sealed class Posto : Entity<Guid>
     /// </summary>
     public Point? Localizacao { get; private set; }
 
+    /// <summary>Nula enquanto não houver <see cref="Localizacao"/>.</summary>
+    public PrecisaoLocalizacao? PrecisaoLocalizacao { get; private set; }
+
+    /// <summary>
+    /// Última vez que o endereço foi enviado ao geocodificador, achando ou não. Evita repetir
+    /// todo dia a consulta de um endereço que o serviço não conhece.
+    /// </summary>
+    public DateTimeOffset? GeocodificacaoTentadaEm { get; private set; }
+
     public static Result<Posto> Criar(Cnpj cnpj, string? razaoSocial, string? bandeira, Endereco endereco)
     {
         ArgumentNullException.ThrowIfNull(cnpj);
@@ -62,6 +71,10 @@ public sealed class Posto : Entity<Guid>
     /// <summary>
     /// Atualiza os dados cadastrais vindos da fonte. Retorna <c>true</c> se algo mudou.
     /// </summary>
+    /// <remarks>
+    /// Se o endereço mudar, a localização antiga deixa de valer (inclusive a manual):
+    /// o posto volta para a fila de geocodificação.
+    /// </remarks>
     public Result<bool> AtualizarCadastro(string? razaoSocial, string? bandeira, Endereco endereco)
     {
         ArgumentNullException.ThrowIfNull(endereco);
@@ -73,27 +86,42 @@ public sealed class Posto : Entity<Guid>
 
         var novaRazaoSocial = razaoSocial.Trim();
         var novaBandeira = Opcional(bandeira);
-        var alterou = Endereco != endereco // Endereco é record: compara pelo valor dos campos.
-            || RazaoSocial != novaRazaoSocial
-            || Bandeira != novaBandeira;
+        var enderecoMudou = Endereco != endereco; // Endereco é record: compara pelo valor dos campos.
+        var alterou = enderecoMudou || RazaoSocial != novaRazaoSocial || Bandeira != novaBandeira;
 
         RazaoSocial = novaRazaoSocial;
         Bandeira = novaBandeira;
         Endereco = endereco;
+
+        if (enderecoMudou)
+        {
+            Localizacao = null;
+            PrecisaoLocalizacao = null;
+            GeocodificacaoTentadaEm = null;
+        }
+
         return Result.Success(alterou);
     }
 
-    public Result DefinirLocalizacao(double latitude, double longitude)
+    public Result DefinirLocalizacao(double latitude, double longitude, PrecisaoLocalizacao precisao)
     {
         if (latitude is < -90 or > 90 || longitude is < -180 or > 180)
         {
             return Result.Failure(PostoErrors.LocalizacaoInvalida);
         }
 
+        if (!Enum.IsDefined(precisao))
+        {
+            return Result.Failure(PostoErrors.PrecisaoInvalida);
+        }
+
         // No NetTopologySuite, X é a longitude e Y é a latitude.
         Localizacao = new Point(longitude, latitude) { SRID = Srid };
+        PrecisaoLocalizacao = precisao;
         return Result.Success();
     }
+
+    public void RegistrarTentativaDeGeocodificacao(DateTimeOffset quando) => GeocodificacaoTentadaEm = quando;
 
     private static string? Opcional(string? valor) =>
         string.IsNullOrWhiteSpace(valor) ? null : valor.Trim();

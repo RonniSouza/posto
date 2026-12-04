@@ -21,4 +21,6 @@ public static class PostoErrors
     public static readonly Error LocalizacaoInvalida = new(
         "Posto.LocalizacaoInvalida",
         "Latitude deve estar entre -90 e 90 e longitude entre -180 e 180.");
+
+    public static readonly Error PrecisaoInvalida = new("Posto.PrecisaoInvalida", "Precisão de localização desconhecida.");
 }

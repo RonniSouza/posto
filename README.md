@@ -16,9 +16,9 @@ Projeto de portfólio: .NET 10 + Angular, Clean Architecture e Clean Code.
 src/
   Posto.Domain/          entidades, value objects, regras (sem dependências)
   Posto.Application/     casos de uso
-  Posto.Infrastructure/  banco, importador ANP
+  Posto.Infrastructure/  banco, importador ANP, geocodificador
   Posto.Api/             API HTTP
-  Posto.Worker/          jobs agendados (importação ANP)
+  Posto.Worker/          jobs agendados (importação ANP e geocodificação)
 tests/
   Posto.Domain.Tests/
   Posto.Application.Tests/    caso de uso de importação (repositórios falsos)
@@ -50,6 +50,10 @@ dotnet run --project src/Posto.Worker -- --Importacao:ExecutarUmaVez=true
 
 `Anp:Arquivos` também aceita caminhos locais, para importar um CSV já baixado.
 
+Depois de importar, o Worker geocodifica os postos sem coordenadas pelo Nominatim (OpenStreetMap), a no máximo
+1 consulta por segundo. Para postos que o Nominatim não acha ou só acha pela rua, adicione a coordenada certa em
+`src/Posto.Worker/correcoes-localizacao.json`: ela tem prioridade (ver [ADR 0007](docs/adr/0007-geocodificacao-nominatim-com-correcao-manual.md)).
+
 ### Migrations
 
 ```bash
@@ -63,7 +67,7 @@ Health check: `GET https://localhost:7180/health` · OpenAPI: `/openapi/v1.json`
 
 - [x] Fase 0 — Fundação (solução, padrões, CI, ADRs)
 - [x] Fase 1 — Domínio de Postos/Preços e importação da ANP
-- [ ] Fase 1.5 — Geocodificação dos endereços (a ANP não publica coordenadas)
+- [x] Fase 1.5 — Geocodificação dos endereços (a ANP não publica coordenadas)
 - [ ] Fase 2 — API de consulta (raio, cidade, detalhe)
 - [ ] Fase 3 — Front Angular com mapa e lista
 - [ ] Fase 4 — Preços colaborativos
