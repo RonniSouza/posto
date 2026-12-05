@@ -38,5 +38,9 @@ internal sealed class PostoConfiguration : IEntityTypeConfiguration<PostoEntity>
         // geography (e não geometry): distâncias calculadas em metros sobre o globo, sem projeção.
         builder.Property(p => p.Localizacao).HasColumnType($"geography (point, {PostoEntity.Srid})");
         builder.HasIndex(p => p.Localizacao).HasMethod("gist");
+
+        // Enum como texto ("Numero", "Rua", "Manual"): legível numa consulta direta ao banco.
+        builder.Property(p => p.PrecisaoLocalizacao).HasConversion<string>().HasMaxLength(10);
+        builder.Property(p => p.GeocodificacaoTentadaEm);
     }
 }

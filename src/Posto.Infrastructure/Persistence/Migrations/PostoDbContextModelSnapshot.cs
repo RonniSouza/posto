@@ -42,9 +42,18 @@ namespace Posto.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(14)")
                         .HasColumnName("cnpj");
 
+                    b.Property<DateTimeOffset?>("GeocodificacaoTentadaEm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("geocodificacao_tentada_em");
+
                     b.Property<Point>("Localizacao")
                         .HasColumnType("geography (point, 4326)")
                         .HasColumnName("localizacao");
+
+                    b.Property<string>("PrecisaoLocalizacao")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("precisao_localizacao");
 
                     b.Property<string>("RazaoSocial")
                         .IsRequired()

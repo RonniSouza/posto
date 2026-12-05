@@ -12,5 +12,11 @@ internal sealed class PostoRepository(PostoDbContext context) : IPostoRepository
             .Where(p => cnpjs.Contains(p.Cnpj))
             .ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<PostoEntity>> ListarParaGeocodificarAsync(DateTimeOffset tentadosAntesDe, CancellationToken cancellationToken = default) =>
+        await context.Postos
+            .Where(p => p.Localizacao == null && (p.GeocodificacaoTentadaEm == null || p.GeocodificacaoTentadaEm < tentadosAntesDe))
+            .OrderBy(p => p.Cnpj)
+            .ToListAsync(cancellationToken);
+
     public void Adicionar(PostoEntity posto) => context.Postos.Add(posto);
 }

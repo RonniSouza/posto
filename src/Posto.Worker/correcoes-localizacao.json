@@ -1,0 +1,9 @@
+// Coordenadas conferidas à mão. Têm prioridade sobre o Nominatim (ver ADR 0007).
+// Use para postos que o geocodificador não achou ou só achou pela rua.
+// Como obter: abra o endereço no Google Maps ou no OpenStreetMap, clique com o botão direito
+// sobre o posto e copie "latitude, longitude".
+// Formato de cada item:
+//   { "cnpj": "12781233002282", "latitude": -8.1196, "longitude": -34.8980 }
+// (o campo "nota" é opcional e serve só para você se lembrar de qual posto é)
+[
+]

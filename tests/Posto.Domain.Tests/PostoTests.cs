@@ -35,12 +35,24 @@ public class PostoTests
     {
         var posto = PostoEntity.Criar(CnpjValido, "POSTO", null, EnderecoValido()).Value;
 
-        var result = posto.DefinirLocalizacao(latitude: -8.0089, longitude: -34.8553);
+        var result = posto.DefinirLocalizacao(latitude: -8.0089, longitude: -34.8553, PrecisaoLocalizacao.Numero);
 
         Assert.True(result.IsSuccess);
         Assert.Equal(-34.8553, posto.Localizacao!.X);
         Assert.Equal(-8.0089, posto.Localizacao.Y);
         Assert.Equal(4326, posto.Localizacao.SRID);
+        Assert.Equal(PrecisaoLocalizacao.Numero, posto.PrecisaoLocalizacao);
+    }
+
+    [Fact]
+    public void DefinirLocalizacao_ComPrecisaoDesconhecida_Falha()
+    {
+        var posto = PostoEntity.Criar(CnpjValido, "POSTO", null, EnderecoValido()).Value;
+
+        var result = posto.DefinirLocalizacao(-8.0, -34.9, (PrecisaoLocalizacao)99);
+
+        Assert.Equal(PostoErrors.PrecisaoInvalida, result.Error);
+        Assert.Null(posto.Localizacao);
     }
 
     [Theory]
@@ -50,7 +62,7 @@ public class PostoTests
     {
         var posto = PostoEntity.Criar(CnpjValido, "POSTO", null, EnderecoValido()).Value;
 
-        Assert.Equal(PostoErrors.LocalizacaoInvalida, posto.DefinirLocalizacao(latitude, longitude).Error);
+        Assert.Equal(PostoErrors.LocalizacaoInvalida, posto.DefinirLocalizacao(latitude, longitude, PrecisaoLocalizacao.Numero).Error);
     }
 
     [Fact]
@@ -60,9 +72,38 @@ public class PostoTests
 
         var result = posto.AtualizarCadastro("NOME NOVO", "IPIRANGA", EnderecoValido());
 
-        Assert.True(result.IsSuccess);
+        Assert.True(result.Value);
         Assert.Equal("NOME NOVO", posto.RazaoSocial);
         Assert.Equal("IPIRANGA", posto.Bandeira);
+    }
+
+    [Fact]
+    public void AtualizarCadastro_ComOsMesmosDados_InformaQueNadaMudouEMantemLocalizacao()
+    {
+        var posto = PostoEntity.Criar(CnpjValido, "POSTO", "VIBRA", EnderecoValido()).Value;
+        posto.DefinirLocalizacao(-8.0, -34.9, PrecisaoLocalizacao.Manual);
+
+        var result = posto.AtualizarCadastro(" POSTO ", "VIBRA", EnderecoValido());
+
+        Assert.False(result.Value);
+        Assert.NotNull(posto.Localizacao);
+        Assert.Equal(PrecisaoLocalizacao.Manual, posto.PrecisaoLocalizacao);
+    }
+
+    [Fact]
+    public void AtualizarCadastro_ComEnderecoNovo_DescartaLocalizacaoETentativa()
+    {
+        var posto = PostoEntity.Criar(CnpjValido, "POSTO", "VIBRA", EnderecoValido()).Value;
+        posto.DefinirLocalizacao(-8.0, -34.9, PrecisaoLocalizacao.Manual);
+        posto.RegistrarTentativaDeGeocodificacao(DateTimeOffset.UnixEpoch);
+        var outroEndereco = Endereco.Criar("AVENIDA FAGUNDES VARELA", "300", "", "JARDIM ATLANTICO", "53140-080", "OLINDA", "PE").Value;
+
+        var result = posto.AtualizarCadastro("POSTO", "VIBRA", outroEndereco);
+
+        Assert.True(result.Value);
+        Assert.Null(posto.Localizacao);
+        Assert.Null(posto.PrecisaoLocalizacao);
+        Assert.Null(posto.GeocodificacaoTentadaEm);
     }
 }
 

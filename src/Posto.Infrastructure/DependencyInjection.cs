@@ -1,9 +1,12 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Posto.Application.Abstractions;
+using Posto.Application.Postos.Geocodificar;
 using Posto.Application.Precos.ImportarAnp;
 using Posto.Infrastructure.Anp;
+using Posto.Infrastructure.Geocodificacao;
 using Posto.Infrastructure.Persistence;
 using Posto.Infrastructure.Persistence.Repositories;
 
@@ -28,6 +31,17 @@ public static class DependencyInjection
         {
             http.Timeout = TimeSpan.FromMinutes(5);
             http.DefaultRequestHeaders.UserAgent.ParseAdd("ProjetoPosto/1.0");
+        });
+
+        services.AddOptions<GeocodificacaoOptions>().Bind(configuration.GetSection(GeocodificacaoOptions.Secao));
+        services.AddSingleton<LimitadorDeConsultas>();
+        services.AddSingleton<IFonteCorrecoesLocalizacao, ArquivoCorrecoesLocalizacao>();
+        services.AddHttpClient<IGeocodificador, NominatimGeocodificador>((sp, http) =>
+        {
+            var geo = sp.GetRequiredService<IOptions<GeocodificacaoOptions>>().Value;
+            http.BaseAddress = geo.NominatimUrl;
+            http.Timeout = TimeSpan.FromSeconds(30);
+            http.DefaultRequestHeaders.UserAgent.ParseAdd(geo.UserAgent);
         });
 
         services.AddSingleton(TimeProvider.System);

@@ -77,7 +77,7 @@ public class ImportarPrecosAnpHandlerTests
         var segunda = await Handler(banco, linhas).HandleAsync(RecifeOlinda);
 
         Assert.Equal(0, segunda.Value.PostosCriados);
-        Assert.Equal(1, segunda.Value.PostosAtualizados);
+        Assert.Equal(0, segunda.Value.PostosAtualizados); // cadastro idêntico não conta como atualização
         Assert.Equal(0, segunda.Value.PrecosInseridos);
         Assert.Equal(2, segunda.Value.PrecosJaExistentes);
         Assert.Single(banco.Postos);
@@ -104,6 +104,7 @@ public class ImportarPrecosAnpHandlerTests
         var result = await Handler(banco, Linha(data: "05/11/2026", valor: "6,79", bandeira: "IPIRANGA")).HandleAsync(RecifeOlinda);
 
         Assert.Equal(1, result.Value.PrecosInseridos);
+        Assert.Equal(1, result.Value.PostosAtualizados);
         Assert.Equal(2, banco.Precos.Count);
         Assert.Equal("IPIRANGA", banco.Postos.Single().Bandeira);
     }

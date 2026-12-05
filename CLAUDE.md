@@ -24,8 +24,9 @@ Site para consultar preços de combustíveis nos postos de **Recife e Olinda**. 
 
 ## Status
 - Fase 0 (fundação) concluída: build e testes passando (5 testes), `/health` responde `Healthy`.
-- Fase 1 (branch `feat/fase-1-dominio-importador`): entidades `Posto`/`PrecoCombustivel`, EF Core/PostGIS com migration `Inicial`, importador ANP no Worker (ver ADR 0006). Testado com os CSVs reais, mas **ainda não rodou contra o Postgres** (Docker indisponível no WSL na época).
-- Próximo: validar a importação no banco; geocodificar endereços (ANP não tem coordenadas); Fase 2 — API de consulta.
+- Fase 1 (branch `feat/fase-1-dominio-importador`): entidades `Posto`/`PrecoCombustivel`, EF Core/PostGIS com migration `Inicial`, importador ANP no Worker (ver ADR 0006). Mergeada (PR #1). Validada contra o Postgres em 2026-12-04: 47 postos e 565 preços de Recife/Olinda, batendo linha a linha com os CSVs; reimportar é idempotente.
+- Geocodificação (ADR 0007): Nominatim + correções manuais em `src/Posto.Worker/correcoes-localizacao.json`. Em 2026-12-04: 24 postos pelo número, 18 só pela rua, 5 não encontrados.
+- Próximo: preencher as correções manuais dos 23 postos imprecisos; Fase 2 — API de consulta.
 
 ## Convenções
 - Código em inglês técnico onde for padrão (.NET), nomes de domínio em português (Posto, PrecoCombustivel).
